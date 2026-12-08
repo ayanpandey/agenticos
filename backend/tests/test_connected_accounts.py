@@ -1070,6 +1070,39 @@ async def test_unsupported_application_operations_are_refused_before_a_credentia
 
 
 @pytest.mark.parametrize("for_organization", [False, True])
+@pytest.mark.parametrize(
+    "provider,products",
+    [("google", ["gmail"]), ("microsoft", ["outlook_mail"])],
+)
+async def test_application_connection_requires_live_membership(
+    ctx, native_repo, monkeypatch, provider, products, for_organization
+):
+    from app.repositories import member_repo
+
+    # Removed and deactivated members both yield None.
+    monkeypatch.setattr(member_repo, "get_active", AsyncMock(return_value=None))
+    usable = AsyncMock()
+    exchange = AsyncMock()
+    monkeypatch.setattr(service_module.OrganizationSecretService, "get_usable", usable)
+    monkeypatch.setattr(service_module.OrganizationSecretService, "integration_token", exchange)
+    with pytest.raises(AuthorizationError, match="current organization membership"):
+        await McpConnectionService(MagicMock()).connect_application_account(
+            ctx,
+            provider=provider,
+            secret_id=SOURCE_SECRET,
+            subject="person@example.com",
+            products=products,
+            write=False,
+            label="",
+            for_organization=for_organization,
+        )
+    usable.assert_not_awaited()
+    exchange.assert_not_awaited()
+    native_repo.create.assert_not_awaited()
+    native_repo.create_org_scoped.assert_not_awaited()
+
+
+@pytest.mark.parametrize("for_organization", [False, True])
 async def test_imap_connection_keeps_the_password_only_in_its_vault_envelope(
     ctx, native_repo, monkeypatch, for_organization
 ):

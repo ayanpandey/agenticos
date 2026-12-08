@@ -2410,6 +2410,18 @@ class McpConnectionService:
     ) -> McpConnection:
         """Bind a permitted vault credential as a named personal or organization account."""
         refuse_binding_while_impersonating("Connecting an account")
+        from app.repositories import member_repo
+
+        # The context may predate a removal; a former member must not bind a vault credential.
+        if (
+            await member_repo.get_active(
+                self.db, organization_id=ctx.organization_id, user_id=ctx.subject_id
+            )
+            is None
+        ):
+            raise AuthorizationError(
+                message="Connecting an account requires current organization membership"
+            )
         existing = await self._reconnect_account(
             ctx,
             connection_id,
